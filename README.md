@@ -95,6 +95,8 @@ Allowed upload MIME types are JPEG, PNG, WebP, and MP4. Maximum upload size is 1
 
 Deploy the whole repository as one Node web service on Render or Railway. This is the simplest fully integrated deployment: Express serves both `/api/*` and the static files in `frontend/` from the same origin, so the frontend automatically calls the deployed backend. No frontend URL change is required.
 
+Live Render deployment: [https://trinetra-1-wjod.onrender.com](https://trinetra-1-wjod.onrender.com). Verify the API at [https://trinetra-1-wjod.onrender.com/api/health](https://trinetra-1-wjod.onrender.com/api/health).
+
 1. Push the repository to GitHub: `https://github.com/supriya1306-ss/trinetra.git`.
 2. In Render, create a **Web Service** and connect that repository and the `main` branch. Use the repository root as the root directory.
 3. Set the build command to `npm install` and the start command to `npm start`.
