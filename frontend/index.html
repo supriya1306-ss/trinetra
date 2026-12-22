@@ -142,6 +142,8 @@
   <script>
     if (window.location.hostname.endsWith('.github.io')) {
       window.__TRINETRA_API__ = 'https://trinetra-fvjj.onrender.com';
+    } else if (['localhost', '127.0.0.1'].includes(window.location.hostname) && window.location.port !== '3000') {
+      window.__TRINETRA_API__ = 'http://localhost:3000';
     }
   </script>
 

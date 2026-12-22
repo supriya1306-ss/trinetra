@@ -63,13 +63,15 @@ npm test
 npm run dev
 ```
 
-Open `http://localhost:3000` to use the app. In another terminal, confirm the API is live:
+Open `http://localhost:3000` to use the app. Use `npm run dev` for the integrated experience; do not open `index.html` directly as a `file://` URL. In another terminal, confirm the API is live:
 
 ```powershell
 Invoke-RestMethod http://localhost:3000/api/health
 ```
 
 The response includes `status: ok`, uptime, and a timestamp. Try text analysis or drop a JPEG, PNG, or WebP image into the image-forensics area. `npm test` uses a generated PNG, so no sample upload is required.
+
+If you prefer VS Code's **Go Live** extension, keep `npm run dev` running in a separate terminal as the API. Open the Go Live URL (usually `http://127.0.0.1:5500`); the page automatically targets the API on port `3000`. The Express server allows local development origins for this setup.
 
 To configure an external provider locally, copy `.env.example` to `.env` and export its values in your shell or use your deployment platform's environment settings. The project does not load `.env` automatically.
 

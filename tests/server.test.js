@@ -35,6 +35,14 @@ test('GET /api/health returns status, uptime, and timestamp', async () => {
   assert.ok(Number.isFinite(Date.parse(body.timestamp)));
 });
 
+test('CORS allows a local static development server origin', async () => {
+  const response = await fetch(`${baseURL}/api/health`, {
+    headers: { Origin: 'http://localhost:5500' }
+  });
+
+  assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost:5500');
+});
+
 test('unsupported upload MIME types return 400 JSON', async () => {
   const form = new FormData();
   form.set('file', new Blob(['not an image'], { type: 'application/pdf' }), 'document.pdf');

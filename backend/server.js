@@ -19,7 +19,15 @@ const allowedOrigins = new Set([
 
 app.use(cors({
   origin(origin, callback) {
-    callback(null, !origin || allowedOrigins.has(origin));
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    try {
+      const parsedOrigin = new URL(origin);
+      const localDevelopmentOrigin = parsedOrigin.protocol === 'http:' &&
+        ['localhost', '127.0.0.1'].includes(parsedOrigin.hostname);
+      callback(null, localDevelopmentOrigin);
+    } catch {
+      callback(null, false);
+    }
   }
 }));
 app.use(express.json({ limit: '2mb' }));
