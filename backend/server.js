@@ -3,17 +3,40 @@ import cors from 'cors';
 import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
+import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { analyzeImage } from './services/imageAnalyzer.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const upload = multer({ dest: 'uploads/' });
+fs.mkdirSync('uploads', { recursive: true });
 
-app.use(cors());
+const allowedOrigins = new Set([
+  'http://localhost:3000',
+  'https://supriya1306-ss.github.io',
+  ...(process.env.FRONTEND_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean)
+]);
+
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, !origin || allowedOrigins.has(origin));
+  }
+}));
 app.use(express.json({ limit: '2mb' }));
 
-// Ensure uploads directory exists for multer
-const uploadsDir = path.join(process.cwd(), 'uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+const upload = multer({
+  dest: 'uploads/',
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter(req, file, callback) {
+    const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']);
+    if (!allowedTypes.has(file.mimetype)) {
+      const error = new Error('Unsupported file type. Use JPEG, PNG, WebP, or MP4.');
+      error.statusCode = 400;
+      return callback(error);
+    }
+    callback(null, true);
+  }
+});
 
 // Load resources
 const resourcesPath = path.join(process.cwd(), 'backend', 'resources.json');
@@ -24,14 +47,21 @@ try {
   console.warn('Could not load resources.json at', resourcesPath, err.message);
 }
 
-// Health
-app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'Trinetra' }));
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', uptime: Number(process.uptime().toFixed(2)), timestamp: new Date().toISOString() });
+});
 
 // Detect (stub): text or URL analysis
-app.post('/api/detect', async (req, res) => {
+app.post('/api/detect', (req, res) => {
   // Accept either `text` and/or `url` in the JSON body and run simple heuristics
   // to surface potential AI-generation signals and general provenance risks.
   const { text = '', url = '' } = req.body || {};
+  if (typeof text !== 'string' || typeof url !== 'string') {
+    return res.status(400).json({ error: 'Text and URL must be strings.' });
+  }
+  if (!text.trim() && !url.trim()) {
+    return res.status(400).json({ error: 'Provide text or a URL to analyze.' });
+  }
 
   const signals = [];
   let score = 0;
@@ -116,33 +146,122 @@ app.post('/api/detect', async (req, res) => {
   });
 });
 
-// Detect media (stub): image/video upload for placeholder analysis
-app.post('/api/detect/media', upload.single('file'), async (req, res) => {
-  // In a real system, run deepfake/media forensics here
-  const file = req.file;
-  if (!file) return res.status(400).json({ error: 'No file uploaded' });
+const mediaAnalyses = new Map();
 
-  // Simple placeholder response
-  res.json({
-    filename: file.originalname,
-    risk: 'medium',
-    score: 0.45,
-    signals: [
-      { label: 'Unknown provenance', weight: 0.2 },
-      { label: 'No embedded metadata check', weight: 0.25 }
-    ],
-    recommendations: [
-      'Request original, uncompressed source file.',
-      'Check for content provenance (C2PA, watermark).',
-      'Verify with trusted reporting before sharing.'
-    ]
-  });
+function sendProgress(res, stage) {
+  res.write(`event: progress\ndata: ${JSON.stringify(stage)}\n\n`);
+}
+
+async function handleMediaAnalysis(req, res, streaming = false) {
+  if (!req.file) return res.status(400).json({ error: 'No file uploaded.' });
+
+  const file = req.file;
+  const stages = [];
+  if (streaming) {
+    res.status(200);
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.flushHeaders();
+  }
+
+  try {
+    const buffer = await fs.promises.readFile(file.path);
+    let result;
+
+    if (file.mimetype === 'video/mp4') {
+      const started = performance.now();
+      if (buffer.toString('ascii', 4, 8) !== 'ftyp') {
+        const error = new Error('MP4 file content does not match the declared MIME type.');
+        error.statusCode = 400;
+        throw error;
+      }
+      const validationStage = { id: 'validation', name: 'File and magic-byte validation', latencyMs: Number((performance.now() - started).toFixed(2)), status: 'complete' };
+      stages.push(validationStage);
+      if (streaming) sendProgress(res, validationStage);
+
+      const hashStarted = performance.now();
+      const sha256 = createHash('sha256').update(buffer).digest('hex');
+      const provenanceStage = { id: 'provenance', name: 'SHA-256 and metadata scan', latencyMs: Number((performance.now() - hashStarted).toFixed(2)), status: 'complete' };
+      stages.push(provenanceStage);
+      if (streaming) sendProgress(res, provenanceStage);
+
+      const skippedStage = { id: 'pixels', name: 'Pixel and frame analysis', latencyMs: 0, status: 'skipped', detail: 'Video frame forensics is not implemented; this file is sent to review.' };
+      stages.push(skippedStage);
+      if (streaming) sendProgress(res, skippedStage);
+      result = {
+        sha256, riskScore: 50, verdict: 'needs_review', confidence: 0.15, aggregationLatencyMs: 0, mode: 'local_forensics',
+        dimensions: null,
+        signals: [{ name: 'Video frame analysis', status: 'unavailable', weight: 0, detail: 'MP4 container was validated, but no frame-level model or forensic checks are implemented.', value: 'not analyzed' }],
+        stages
+      };
+    } else {
+      result = await analyzeImage(buffer, {
+        mimetype: file.mimetype,
+        originalname: file.originalname,
+        onStage(stage) {
+          stages.push(stage);
+          if (streaming) sendProgress(res, stage);
+        }
+      });
+    }
+
+    const persistenceStarted = performance.now();
+    const previous = mediaAnalyses.get(result.sha256);
+    const record = {
+      sha256: result.sha256,
+      analyzedAt: new Date().toISOString(),
+      verdict: result.verdict,
+      riskScore: result.riskScore,
+      observations: (previous?.observations || 0) + 1
+    };
+    mediaAnalyses.set(result.sha256, record);
+    if (mediaAnalyses.size > 500) mediaAnalyses.delete(mediaAnalyses.keys().next().value);
+    result.duplicate = Boolean(previous);
+    const aggregationStage = {
+      id: 'aggregation', name: 'Risk aggregation and report persistence',
+      latencyMs: Number((result.aggregationLatencyMs + performance.now() - persistenceStarted).toFixed(2)), status: 'complete'
+    };
+    result.stages = [...stages, aggregationStage];
+    if (streaming) {
+      sendProgress(res, aggregationStage);
+      res.write(`event: complete\ndata: ${JSON.stringify({ filename: file.originalname, ...result })}\n\n`);
+      return res.end();
+    }
+    res.json({ filename: file.originalname, ...result });
+  } catch (error) {
+    if (streaming && res.headersSent) {
+      const status = error.statusCode || (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE' ? 413 : 500);
+      res.write(`event: error\ndata: ${JSON.stringify({ error: status === 500 ? 'Analysis failed.' : error.message, status })}\n\n`);
+      return res.end();
+    }
+    throw error;
+  } finally {
+    await fs.promises.unlink(file.path).catch(error => {
+      if (error.code !== 'ENOENT') console.error('Could not remove temporary upload:', error.message);
+    });
+  }
+}
+
+app.post('/api/detect/media', upload.single('file'), (req, res, next) => {
+  handleMediaAnalysis(req, res).catch(next);
+});
+
+app.post('/api/detect/media/stream', upload.single('file'), (req, res, next) => {
+  handleMediaAnalysis(req, res, true).catch(next);
 });
 
 // Report content for review (stores minimal info in memory)
 const reports = [];
 app.post('/api/report', (req, res) => {
-  const { text, url, notes, contact } = req.body || {};
+  const { text = '', url = '', notes = '', contact = '' } = req.body || {};
+  if ([text, url, notes, contact].some(value => typeof value !== 'string')) {
+    return res.status(400).json({ error: 'Report fields must be strings.' });
+  }
+  if (!text.trim() && !url.trim()) {
+    return res.status(400).json({ error: 'Provide suspicious text or a URL to report.' });
+  }
+  if (contact && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
+    return res.status(400).json({ error: 'Provide a valid contact email address.' });
+  }
   const id = `R-${Date.now()}`;
   reports.push({ id, text, url, notes, contact, createdAt: new Date().toISOString(), status: 'received' });
   res.json({ id, status: 'received' });
@@ -160,6 +279,22 @@ app.get('/api/resources', (req, res) => {
 // Serve frontend static files from the `frontend` folder
 app.use('/', express.static(path.join(process.cwd(), 'frontend')));
 
-app.listen(PORT, () => {
-  console.log(`Trinetra server running at http://localhost:${PORT}`);
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err instanceof multer.MulterError
+    ? (err.code === 'LIMIT_FILE_SIZE' ? 413 : 400)
+    : [400, 413].includes(err.statusCode || err.status)
+      ? err.statusCode || err.status
+      : 500;
+  const message = status === 500 ? 'Internal server error.' : err.message;
+  if (status === 500) console.error('Unhandled request error:', err.message);
+  res.status(status).json({ error: message });
 });
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  app.listen(PORT, () => {
+    console.log(`Trinetra server running at http://localhost:${PORT}`);
+  });
+}
+
+export default app;

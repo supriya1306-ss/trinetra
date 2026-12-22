@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <title>Trinetra — Fight Disinformation & Deepfakes</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Assess suspicious claims and media with transparent risk signals and practical verification guidance." />
   <link rel="preconnect" href="https://fonts.gstatic.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
@@ -16,7 +17,7 @@
       </div>
       <span class="brand-text">Trinetra</span>
     </a>
-    <nav class="menu">
+    <nav class="menu" aria-label="Main navigation">
       <a href="#home">Home</a>
       <a href="#detect">Detect</a>
       <a href="#report">Report</a>
@@ -54,22 +55,36 @@
         <div class="card">
           <h3>Text or link analysis</h3>
           <form id="detect-form">
-            <label>Claim text</label>
-            <textarea name="text" rows="4" placeholder="Paste the claim or caption..."></textarea>
-            <label>URL (optional)</label>
-            <input type="url" name="url" placeholder="https://example.com/article" />
+            <label for="detect-text">Claim text</label>
+            <textarea id="detect-text" name="text" rows="4" placeholder="Paste the claim or caption..."></textarea>
+            <label for="detect-url">URL (optional)</label>
+            <input id="detect-url" type="url" name="url" placeholder="https://example.com/article" />
             <button type="submit" class="btn primary">Assess risk</button>
           </form>
-          <div id="detect-result" class="result"></div>
+          <div id="detect-result" class="result" aria-live="polite"></div>
         </div>
         <div class="card">
-          <h3>Media analysis (placeholder)</h3>
+          <h3>Image forensics</h3>
           <form id="media-form" enctype="multipart/form-data">
-            <input type="file" name="file" accept="image/*,video/*" />
-            <button type="submit" class="btn">Upload & assess</button>
+            <label for="media-file" class="drop-zone" id="media-drop-zone">
+              <span>Drop an image here or choose a file</span>
+              <small>JPEG, PNG, or WebP · up to 10 MB</small>
+              <input id="media-file" type="file" name="file" accept="image/jpeg,image/png,image/webp" required />
+            </label>
+            <div id="media-preview" class="media-preview" hidden>
+              <img id="media-preview-image" alt="Selected image preview" />
+              <p id="media-file-details"></p>
+            </div>
+            <button type="submit" class="btn">Analyze image</button>
           </form>
-          <div id="media-result" class="result"></div>
-          <div class="note">This demo uses a placeholder. Integrate real forensic checks (metadata, C2PA, lip-sync) later.</div>
+          <ol id="analysis-progress" class="analysis-progress" aria-label="Forensic analysis progress">
+            <li data-stage="validation"><span>File and magic-byte validation</span><output></output></li>
+            <li data-stage="provenance"><span>SHA-256 and metadata scan</span><output></output></li>
+            <li data-stage="pixels"><span>Pixel, ELA, and frequency analysis</span><output></output></li>
+            <li data-stage="aggregation"><span>Risk aggregation and report persistence</span><output></output></li>
+          </ol>
+          <div id="media-result" class="result" aria-live="polite"></div>
+          <div class="note">Heuristic indicators support review; they do not prove that an image is authentic or manipulated.</div>
         </div>
       </div>
     </section>
@@ -79,17 +94,17 @@
       <p>Flag content for review. We’ll log it and you can track submissions.</p>
       <div class="card">
         <form id="report-form">
-          <label>Suspicious text</label>
-          <textarea name="text" rows="3" placeholder="Describe the content..."></textarea>
-          <label>URL</label>
-          <input type="url" name="url" placeholder="https://..." />
-          <label>Notes</label>
-          <textarea name="notes" rows="3" placeholder="Context, where you saw it, why it seems misleading..."></textarea>
-          <label>Contact (optional)</label>
-          <input type="email" name="contact" placeholder="name@example.com" />
+          <label for="report-text">Suspicious text</label>
+          <textarea id="report-text" name="text" rows="3" placeholder="Describe the content..."></textarea>
+          <label for="report-url">URL</label>
+          <input id="report-url" type="url" name="url" placeholder="https://..." />
+          <label for="report-notes">Notes</label>
+          <textarea id="report-notes" name="notes" rows="3" placeholder="Context, where you saw it, why it seems misleading..."></textarea>
+          <label for="report-contact">Contact (optional)</label>
+          <input id="report-contact" type="email" name="contact" placeholder="name@example.com" />
           <button type="submit" class="btn primary">Submit report</button>
         </form>
-        <div id="report-result" class="result"></div>
+        <div id="report-result" class="result" aria-live="polite"></div>
       </div>
 
       <div class="card">
@@ -124,11 +139,10 @@
       <a href="#resources">Resources</a>
     </div>
   </footer>
-</footer>
-
   <script>
-    // Backend API URL for the published frontend (Render deployment)
-    window.__TRINETRA_API__ = 'https://trinetra-fvjj.onrender.com';
+    if (window.location.hostname.endsWith('.github.io')) {
+      window.__TRINETRA_API__ = 'https://trinetra-fvjj.onrender.com';
+    }
   </script>
 
   <script src="app.js"></script>
