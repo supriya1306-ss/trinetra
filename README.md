@@ -7,7 +7,7 @@ Quick start (Windows)
 1. Install dependencies:
 
 ```powershell
-cd "C:\Users\LENOVO\OneDrive\Desktop\trinetra"
+git clone https://github.com/supriya1306-ss/trinetra.git && cd trinetra
 npm install
 ```
 
@@ -61,7 +61,7 @@ The frontend is static (served on GitHub Pages). Detection and reporting feature
 
 3) Redeploy frontend (from project root):
 ```bash
-npx gh-pages -d frontend -r https://github.com/your-username/trinetra.git
+npx gh-pages -d frontend -r [https://github.com/supriya1306-ss/trinetra.git](https://github.com/supriya1306-ss/trinetra.git)
 ```
 
 If you cannot host the backend yet, the site will still display UI but detection/report actions will show a friendly notice explaining the backend is not configured.
