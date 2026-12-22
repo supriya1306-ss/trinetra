@@ -143,3 +143,9 @@ uploads/
 .DS_Store
 frontend/assets/*.db
 package-lock.json
+
+node_modules/
+.vscode/
+uploads/
+.env
+*.log
